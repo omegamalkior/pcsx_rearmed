@@ -200,6 +200,13 @@ static inline bool need_lighting(u32 rgb_raw)
   return (rgb_raw & HTOLE32(0xF8F8F8)) != HTOLE32(0x808080);
 }
 
+// Same for polys, which use more bits of the color: true unless it is
+// neutral for all the lighting implementations (LightLUT, ARMv6 C and asm).
+static inline bool need_lighting_poly(u32 rgb_raw)
+{
+  return (rgb_raw & HTOLE32(0xFCFCFC)) != HTOLE32(0x808080);
+}
+
 static inline void textured_sprite(int &cpu_cycles_sum, int &cpu_cycles)
 {
   u32 PRIM = le32_to_u32(gpu_unai.PacketBuffer.U4[0]) >> 24;
@@ -292,7 +299,8 @@ int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
           gpu_unai.Masking | Blending | gpu_unai.PixelMSB;
 
         if (!FastLightingEnabled()) {
-          driver_idx |= Lighting;
+          if ((driver_idx & (1<<9)) || need_lighting_poly(le32_raw(gpu_unai.PacketBuffer.U4[0])))
+            driver_idx |= Lighting;
         } else {
           if (!((gpu_unai.PacketBuffer.U1[0]>0x5F) && (gpu_unai.PacketBuffer.U1[1]>0x5F) && (gpu_unai.PacketBuffer.U1[2]>0x5F)))
             driver_idx |= Lighting;
@@ -342,7 +350,8 @@ int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
           gpu_unai.Masking | Blending | gpu_unai.PixelMSB;
 
         if (!FastLightingEnabled()) {
-          driver_idx |= Lighting;
+          if ((driver_idx & (1<<9)) || need_lighting_poly(le32_raw(gpu_unai.PacketBuffer.U4[0])))
+            driver_idx |= Lighting;
         } else {
           if (!((gpu_unai.PacketBuffer.U1[0]>0x5F) && (gpu_unai.PacketBuffer.U1[1]>0x5F) && (gpu_unai.PacketBuffer.U1[2]>0x5F)))
             driver_idx |= Lighting;
