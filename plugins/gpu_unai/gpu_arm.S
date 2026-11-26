@@ -860,7 +860,8 @@ poly_utx_g_asm_m poly_utx_g1d1m1std_asm, 1
 @ stack: u_inc, mask_v00u, dither_val/unused
 @ light:  0 off, 1 on, 2 dither
 @ semit: -1 off, 0-3 - modes
-.macro poly_4_8bpp_asm_m name bpp light semit
+@ lc:     1 if the clut is from poly_light_clut_asm
+.macro poly_4_8bpp_asm_m name bpp light semit lc=0
 FUNCTION(\name): @ (void *d, const gpu_unai_inner_t *inn, int count[, u32 dv])
     .cfi_startproc
     stmfd   sp!, {r3-r11,lr}
@@ -917,7 +918,11 @@ FUNCTION(\name): @ (void *d, const gpu_unai_inner_t *inn, int count[, u32 dv])
     add     r4, r4, r5
     add     r12,r12,r12
 .endif
+.if \lc
+    ldr     r12,[r3, r12, lsl #1]
+.else
     ldrsh   r12,[r3, r12]
+.endif
     add     r0, r0, #2
 .if !\light && \semit < 0
     and     r7, r4, r6
@@ -1001,7 +1006,11 @@ FUNCTION(\name): @ (void *d, const gpu_unai_inner_t *inn, int count[, u32 dv])
     add     r12,r9, r9
 .endif
     @ load the pixel
+.if \lc
+    ldr     r12,[r3, r12, lsl #1]
+.else
     ldrsh   r12,[r3, r12]
+.endif
     @ the slow next texel load:
 .if \bpp == 4
     ldr     r9, [lr]
@@ -1055,6 +1064,36 @@ poly_4_8bpp_asm_m poly_8bp_l1d0m0std_asm, 8, 1, -1
 poly_4_8bpp_asm_m poly_8bp_l1d0m0st0_asm, 8, 1,  0
 poly_4_8bpp_asm_m poly_8bp_l1d1m0std_asm, 8, 2, -1
 poly_4_8bpp_asm_m poly_8bp_l1d1m0st0_asm, 8, 2,  0
+poly_4_8bpp_asm_m poly_4bp_lcd0m0std_asm, 4, 0, -1, 1
+poly_4_8bpp_asm_m poly_4bp_lcd0m0st0_asm, 4, 0,  0, 1
+poly_4_8bpp_asm_m poly_8bp_lcd0m0std_asm, 8, 0, -1, 1
+poly_4_8bpp_asm_m poly_8bp_lcd0m0st0_asm, 8, 0,  0, 1
+
+@ light a clut for the "lc" functions above, which then need no lighting
+@ out: 0 if transparent, else the lit color | 1<<16 | stp<<31,
+@      so that a color that was lit to 0 is still drawn
+FUNCTION(poly_light_clut_asm): @ (u32 *d, const u16 *clut, int count, u32 rbg)
+    .cfi_startproc
+    stmfd   sp!, {r4-r7,lr}
+    .cfi_def_cfa_offset 4*5
+    .cfi_rel_offset lr, 4*4
+    mov     r3, r3, lsl #7     @ 0bbb bbbb 0ggg gggg 0rrr rrrr r000 0000
+    bic     r3, r3, #1<<23
+    bic     r3, r3, #1<<15
+    mov     r12,r3, lsl #8     @ 0ggg gggg ...
+0:
+    ldrsh   r4, [r1], #2
+    tst     r4, r4
+    beq     1f
+    modulate 1, r4, r3, r12, r5, r6, r7
+    orr     r4, r4, #1<<16
+    orrmi   r4, r4, #1<<31
+1:
+    subs    r2, r2, #1
+    str     r4, [r0], #4
+    bgt     0b
+    ldmfd   sp!, {r4-r7,pc}
+    .cfi_endproc
 
 @ -----------------------------------------------------------
 @ gouraud stuff

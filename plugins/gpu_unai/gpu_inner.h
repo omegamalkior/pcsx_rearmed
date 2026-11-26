@@ -914,4 +914,61 @@ const PP gpuPolySpanDrivers[1024] = {
 #undef TA
 #undef TA6
 
+#ifdef HAVE_ARMV6
+// Flat lighting depends only on the CLUT entry, so for bigger polys light
+// the CLUT once and draw with loops that do no lighting.
+#define POLY_LIT_CLUT
+// doubled poly area to do this from: 64 pixels for 4bpp, 1024 for 8bpp
+#define POLY_LIT_CLUT_AREA2(n) ((n) * 8)
+
+template<int CF>
+static void PolySpanLitClut(const gpu_unai_t &gpu_unai, le16_t *pDst, u32 count, s32)
+{
+	switch (CF) {
+	case 0x021: poly_4bp_lcd0m0std_asm(pDst, &gpu_unai.inn, count); break;
+	case 0x023: poly_4bp_lcd0m0st0_asm(pDst, &gpu_unai.inn, count); break;
+	case 0x041: poly_8bp_lcd0m0std_asm(pDst, &gpu_unai.inn, count); break;
+	case 0x043: poly_8bp_lcd0m0st0_asm(pDst, &gpu_unai.inn, count); break;
+	}
+}
+
+// Returns the span driver to use instead of 'driver' for a triangle of
+// a poly with the doubled visible area of about 'area2' at most, with
+// inn.CBA set for it. 'cba' is the real CLUT, 'lit' tells if it has been
+// lit for this poly already.
+static noinline PP PolyLitClut(PP driver, s32 area2, const le16_t *cba, bool &lit)
+{
+	static u32 lut[256] __attribute__((aligned(32)));
+	u32 n = 16, c, cy;
+	PP driver_lc;
+
+	if      (driver == gpuPolySpanDrivers[0x021]) driver_lc = PolySpanLitClut<0x021>;
+	else if (driver == gpuPolySpanDrivers[0x023]) driver_lc = PolySpanLitClut<0x023>;
+	else if (driver == gpuPolySpanDrivers[0x041]) driver_lc = PolySpanLitClut<0x041>, n = 256;
+	else if (driver == gpuPolySpanDrivers[0x043]) driver_lc = PolySpanLitClut<0x043>, n = 256;
+	else
+		return driver;
+	if (area2 < (s32)POLY_LIT_CLUT_AREA2(n))
+		return driver;
+
+	if (!lit) {
+		// not if the CLUT is in the drawing area, the poly may draw over it
+		c = cba - gpu_unai.vram;
+		cy = c / FRAME_WIDTH;
+		c %= FRAME_WIDTH;
+		if (c + n > FRAME_WIDTH) { // continues on the next line
+			if (cy + 1 >= gpu_unai.DrawingArea[1] && cy < gpu_unai.DrawingArea[3])
+				return driver;
+		}
+		else if (cy >= gpu_unai.DrawingArea[1] && cy < gpu_unai.DrawingArea[3] &&
+		         c + n > gpu_unai.DrawingArea[0] && c < gpu_unai.DrawingArea[2])
+			return driver;
+		poly_light_clut_asm(lut, cba, n, gpu_unai.inn.bgr0888);
+		lit = true;
+	}
+	gpu_unai.inn.CBA = (le16_t *)lut;
+	return driver_lc;
+}
+#endif // HAVE_ARMV6
+
 #endif /* __GPU_UNAI_GPU_INNER_H__ */

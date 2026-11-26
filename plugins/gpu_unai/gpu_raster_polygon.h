@@ -377,10 +377,23 @@ void gpuDrawPolyF(const PtrUnion packet, const PP gpuPolySpanDriver, u32 is_quad
 	} while (++cur_pass < total_passes);
 }
 
+#ifdef POLY_LIT_CLUT
+// Doubled area of the part of triangle's bounding box that's in the drawing
+// area. Needs y0 <= y2, and what polyUseTriangle() has checked.
+static inline s32 polyClippedBoxArea2(s32 x0, s32 x1, s32 x2, s32 y0, s32 y2)
+{
+	s32 xmin = Max2<s32>(Min3(x0, x1, x2), gpu_unai.DrawingArea[0]);
+	s32 xmax = Min2<s32>(Max3(x0, x1, x2), gpu_unai.DrawingArea[2]);
+	s32 ymin = Max2<s32>(y0, gpu_unai.DrawingArea[1]);
+	s32 ymax = Min2<s32>(y2, gpu_unai.DrawingArea[3]);
+	return (xmax - xmin) * (ymax - ymin) * 2;
+}
+#endif
+
 /*----------------------------------------------------------------------
 gpuDrawPolyFT - Flat-shaded, textured poly
 ----------------------------------------------------------------------*/
-void gpuDrawPolyFT(const PtrUnion packet, const PP gpuPolySpanDriver, u32 is_quad,
+void gpuDrawPolyFT(const PtrUnion packet, PP gpuPolySpanDriver, u32 is_quad,
 	PolyType ptype = POLYTYPE_FT)
 {
 	// r8/g8/b8 used if texture-blending & dithering is applied (24-bit light)
@@ -390,6 +403,11 @@ void gpuDrawPolyFT(const PtrUnion packet, const PP gpuPolySpanDriver, u32 is_qua
 
 	PolyVertex vbuf[4];
 	polyInitVertexBuffer(vbuf, packet, ptype, is_quad);
+#ifdef POLY_LIT_CLUT
+	const PP span_driver = gpuPolySpanDriver;
+	le16_t * const cba = gpu_unai.inn.CBA;
+	bool clut_lit = false;
+#endif
 
 	int total_passes = is_quad ? 2 : 1;
 	int cur_pass = 0;
@@ -425,6 +443,16 @@ void gpuDrawPolyFT(const PtrUnion packet, const PP gpuPolySpanDriver, u32 is_qua
 			du4 = -du4;
 			dv4 = -dv4;
 		}
+#ifdef POLY_LIT_CLUT
+		// dx4 is the doubled area here, a quad's triangles share the
+		// lit CLUT so half the area is enough for them
+		gpuPolySpanDriver = span_driver;
+		gpu_unai.inn.CBA = cba;
+		if ((dx4 << is_quad) >= (s32)POLY_LIT_CLUT_AREA2(16))
+			gpuPolySpanDriver = PolyLitClut(span_driver,
+				Min2(dx4, polyClippedBoxArea2(x0, x1, x2, y0, y2)) << is_quad,
+				cba, clut_lit);
+#endif
 
 #ifdef GPU_UNAI_USE_FLOATMATH
 #ifdef GPU_UNAI_USE_FLOAT_DIV_MULTINV
@@ -706,6 +734,9 @@ void gpuDrawPolyFT(const PtrUnion packet, const PP gpuPolySpanDriver, u32 is_qua
 			}
 		}
 	} while (++cur_pass < total_passes);
+#ifdef POLY_LIT_CLUT
+	gpu_unai.inn.CBA = cba;
+#endif
 }
 
 /*----------------------------------------------------------------------
