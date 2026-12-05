@@ -961,6 +961,42 @@ FUNCTION(\name): @ (void *d, const gpu_unai_inner_t *inn, int count[, u32 dv])
 @ r6: mask_v00u    lr : texels | scratch
 @ stack: u_inc, mask_v00u, dither_val/unused
 10: @ use_vinc:
+.if \lc && \bpp == 4 && \semit < 0
+    @ lit clut, no blending: r10/r11 are free, so carry the nibble shift
+    @ of the current texel instead of recomputing it from u
+    mov     r8, r12               @ v_inc
+    and     lr, r7, r6, lsr #(24-10)
+    and     r12,r4, r6, lsl #10
+    add     lr, r1, lr, lsl #1
+    mov     r11,r12,lsr #8
+    mov     r12,r12,lsr #13
+    and     r11,r11,#0x1c         @ nibble shift
+    ldr     r9, [lr, r12, lsl #2]
+    add     r4, r4, r5            @ u_next
+    add     r7, r7, r8            @ v_next
+2:
+    and     lr, r7, r6, lsr #(24-10)
+    and     r12,r4, r6, lsl #10
+    add     lr, r1, lr, lsl #1
+    and     r10,r12,#0x1c00       @ next nibble shift << 8
+    mov     r12,r12,lsr #13
+    add     lr, lr, r12, lsl #2
+    mov     r12,r9, lsr r11
+    and     r12,r12,#0xf
+    ldr     r12,[r3, r12, lsl #2]
+    ldr     r9, [lr]              @ next texels
+    mov     r11,r10,lsr #8
+    add     r4, r4, r5
+    add     r0, r0, #2
+    add     r7, r7, r8
+    tst     r12,r12
+    strhne  r12,[r0]
+    subs    r2, r2, #1
+    bgt     2b
+    add     sp, sp, #4*3
+    ldmfd   sp!, {r4-r11,pc}
+.endif
+10: @ use_vinc:
 .if \light || \semit >= 0
     stmia   sp, {r5,r6}     @ save {u_inc, mask} for reload when we are out of regs
 .endif
