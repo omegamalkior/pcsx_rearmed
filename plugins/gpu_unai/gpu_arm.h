@@ -67,6 +67,9 @@ void poly_4bp_lgd0m0std_asm(void *d, const struct gpu_unai_inner_t *inn, int cou
 void poly_4bp_lgd0m0st1_asm(void *d, const struct gpu_unai_inner_t *inn, int count);
 void poly_4bp_lgd1m0std_asm(void *d, const struct gpu_unai_inner_t *inn, int count, u32 dv);
 void poly_4bp_lgd1m0st1_asm(void *d, const struct gpu_unai_inner_t *inn, int count, u32 dv);
+void poly_8bp_lgd0m0std_asm(void *d, const struct gpu_unai_inner_t *inn, int count);
+void poly_8bp_lgd0m0st1_asm(void *d, const struct gpu_unai_inner_t *inn, int count);
+void poly_8bp_lgd1m0std_asm(void *d, const struct gpu_unai_inner_t *inn, int count, u32 dv);
 void poly_8bp_l1d0m0std_asm(void *d, const struct gpu_unai_inner_t *inn, int count);
 void poly_8bp_l1d0m0st0_asm(void *d, const struct gpu_unai_inner_t *inn, int count);
 void poly_8bp_l1d1m0std_asm(void *d, const struct gpu_unai_inner_t *inn, int count, u32 dv);

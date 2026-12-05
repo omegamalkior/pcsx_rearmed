@@ -1107,7 +1107,7 @@ FUNCTION(poly_light_clut_asm): @ (u32 *d, const u16 *clut, int count, u32 rbg)
 @ r6: g16|r16      lr : scratch
 @ stack: gr16_inc, b16_inc, mask_v00u, dither_val, u_inc, v_inc, sp_offset, lr
 @ semit: -1 off, 0-3 - modes
-.macro poly_4bpp_g_asm_m name is_dither semit
+.macro poly_4bpp_g_asm_m name is_dither semit bpp=4
 FUNCTION(\name): @ (void *d, const gpu_unai_inner_t *inn, int count, u32 dv)
     .cfi_startproc
     mov     r12,sp
@@ -1139,10 +1139,18 @@ FUNCTION(\name): @ (void *d, const gpu_unai_inner_t *inn, int count, u32 dv)
     and     lr, r5, r9, lsr #(24-10) @ l_v & (l_v_msk=mask_v00u>>14)
     and     r12,r4, r9, lsl #10
     add     lr, r1, lr, lsl #1
+.if \bpp == 4
     mov     r12,r12,lsr #13
+.else
+    mov     r12,r12,lsr #10
+.endif
     add     r4, r4, r10           @ u_next
     add     r5, r5, r11           @ v_next
+.if \bpp == 4
     ldr     r7, [lr, r12, lsl #2]
+.else
+    ldrb    r7, [lr, r12]
+.endif
 .if \is_dither || \semit >= 0
     strd    r10, r11, [sp, #0x10] @ save u_inc, v_inc
 .endif
@@ -1155,10 +1163,15 @@ FUNCTION(\name): @ (void *d, const gpu_unai_inner_t *inn, int count, u32 dv)
     and     lr, r5, r9, lsr #(24-10) @ l_v & (l_v_msk=mask_v00u>>14)
     and     r12,r4, r9, lsl #10
     add     lr, r1, lr, lsl #1
+.if \bpp == 4
     mov     r12,r12,lsr #13
     add     r8, lr, r12, lsl #2
+.else
+    add     r8, lr, r12, lsr #10
+.endif
     @pld     [r8]                  @ doesn't help?
     @ process texels
+.if \bpp == 4
     sub     r12,r4, r10           @ undo u_next
     lsr     r12,r12,#8
     and     r12,r12,#0x1c
@@ -1166,12 +1179,20 @@ FUNCTION(\name): @ (void *d, const gpu_unai_inner_t *inn, int count, u32 dv)
     mov     r12,r7, ror r12
     add     r4, r4, r10           @ u_next_next
     and     r12,r12,#0x1e
+.else
+    add     r12,r7, r7
+    add     r4, r4, r10           @ u_next_next
+.endif
     add     r5, r5, r11           @ v_next_next
     @ load the pixel
     ldrsh   r12,[r3, r12]
     ldmia   sp, {r9, lr}          @ gr16_inc, b16_inc
     @ the slow next texel load:
+.if \bpp == 4
     ldr     r7, [r8]
+.else
+    ldrb    r7, [r8]
+.endif
     uadd16  r6, r6, r9            @ g16|r16 current
     uadd16  r2, r2, lr            @ b16 current
     tst     r12,r12
@@ -1241,6 +1262,9 @@ poly_4bpp_g_asm_m poly_4bp_lgd0m0std_asm, 0, -1
 poly_4bpp_g_asm_m poly_4bp_lgd0m0st1_asm, 0,  1
 poly_4bpp_g_asm_m poly_4bp_lgd1m0std_asm, 1, -1
 poly_4bpp_g_asm_m poly_4bp_lgd1m0st1_asm, 1,  1
+poly_4bpp_g_asm_m poly_8bp_lgd0m0std_asm, 0, -1, 8
+poly_4bpp_g_asm_m poly_8bp_lgd0m0st1_asm, 0,  1, 8
+poly_4bpp_g_asm_m poly_8bp_lgd1m0std_asm, 1, -1, 8
 
 #endif // HAVE_ARMV6
 
